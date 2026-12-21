@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Интерактивное учебное демо поиска по инструкциям магазина.">
+  <title>База знаний магазина</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./assets/markdown-it.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-content">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">БЗ</span><span>База знаний магазина</span></div>
+      <span class="status-label">Учебное демо</span>
+    </div>
+  </header>
+  <main class="frame workspace">
+    <aside class="sidebar" aria-label="Настройки и примеры">
+      <label for="role">Роль для показа</label>
+      <div class="select-wrap">
+        <select id="role">
+          <option value="employee">Сотрудник магазина</option>
+          <option value="public">Покупатель</option>
+          <option value="manager">Руководитель</option>
+        </select>
+      </div>
+      <p class="sidebar-note">От роли зависит, какие учебные документы появятся в выдаче.</p>
+      <fieldset class="mode">
+        <legend>Режим поиска</legend>
+        <label><input name="mode" type="radio" value="trigrams" checked> С учётом опечаток</label>
+        <label><input name="mode" type="radio" value="baseline"> Точное совпадение слов</label>
+      </fieldset>
+      <div class="examples">
+        <h2>Запросы для показа</h2>
+        <div id="examples"></div>
+      </div>
+    </aside>
+    <div class="content">
+      <section id="search-screen" aria-labelledby="search-title">
+        <h1 id="search-title" tabindex="-1">Поиск по инструкциям</h1>
+        <p class="intro">Задайте рабочий вопрос, чтобы найти нужный раздел и открыть документ.</p>
+        <form id="search-form">
+          <label for="question">Ваш вопрос</label>
+          <textarea id="question" name="question" rows="3" maxlength="5000" required placeholder="Что делать при недостаче на приёмке?"></textarea>
+          <div class="form-actions">
+            <p id="engine-status" class="small" role="status">Готовим поиск по учебным документам…</p>
+            <button type="submit" class="primary">Найти в инструкциях</button>
+          </div>
+        </form>
+        <div id="answer" class="answer" aria-live="polite"></div>
+      </section>
+      <section id="source-screen" aria-labelledby="source-title" hidden>
+        <button id="back-to-results" type="button" class="text-button">К результатам поиска</button>
+        <h1 id="source-title" tabindex="-1"></h1>
+        <p id="source-context" class="intro"></p>
+        <article id="source-body" class="document"></article>
+      </section>
+      <section id="error-screen" aria-labelledby="error-title" hidden>
+        <p class="error-kicker">Проблема с запросом</p>
+        <h1 id="error-title" tabindex="-1"></h1>
+        <p id="error-query" class="query"></p>
+        <div class="error-card">
+          <p id="error-message"></p>
+          <div class="error-actions">
+            <button id="edit-query" type="button" class="primary">Изменить вопрос</button>
+            <button id="retry" type="button" class="secondary" hidden>Повторить</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer frame">Все документы и роли в публичном демо учебные.</footer>
+</body>
+</html>
