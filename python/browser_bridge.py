@@ -1,10 +1,13 @@
 """Run the existing role-based search against fictional teaching documents."""
 
+from hashlib import sha256
 import json
+from pathlib import Path
+import zipfile
 from time import perf_counter
 
-from assistant import Assistant
-from index import DEMO_FIXTURES, ROLES, STAFF, DemoGrant, parse_document
+from assistant import Assistant, MISSING
+from index import DEMO_FIXTURES, ROLES, STAFF, DemoGrant, RoleIndex, parse_document
 
 
 STOREFRONT_FIXTURES = (
@@ -105,12 +108,73 @@ for key, title, roles, topic, sites, body in STOREFRONT_FIXTURES:
 assistant = Assistant(documents)
 conversation = None
 context = None
+pilot_index = None
+pilot_summary = None
+
+
+def prepare_pilot():
+    global pilot_index, pilot_summary
+    if pilot_index is not None:
+        return pilot_summary
+
+    start = perf_counter()
+    packed = Path("pilot-622.zip")
+    items = {}
+    with zipfile.ZipFile(packed) as archive:
+        for entry in archive.infolist():
+            body = archive.read(entry).decode("utf-8-sig")
+            key = sha256(entry.filename.encode("utf-8")).hexdigest()[:16]
+            items[key] = parse_document(
+                key, entry.filename, body, DemoGrant("", ("employee",), "pilot")
+            )
+    pilot_index = RoleIndex(items, "employee")
+    pilot_summary = {
+        "status": "ready",
+        "documents": len(pilot_index.documents),
+        "fragments": len(pilot_index.fragments),
+        "archive_bytes": packed.stat().st_size,
+        "index_ms": round((perf_counter() - start) * 1000, 1),
+    }
+    return pilot_summary
+
+
+def source_response(source):
+    if source is None:
+        return {"status": "unavailable"}
+    return {"status": "document", "title": source["title"], "lines": source["lines"]}
+
+
+def search_pilot(request):
+    summary = prepare_pilot()
+    if request["kind"] == "ready":
+        return summary
+    if request["kind"] == "source":
+        return source_response(pilot_index.documents.get(request.get("source")))
+
+    question = read_question(request)
+    start = perf_counter()
+    sources = pilot_index.search(question, fuzzy=request.get("mode") != "baseline")
+    return {
+        "status": "evidence" if sources else "no_answer",
+        "message": "В выборке найдены фрагменты по вашему вопросу." if sources else MISSING,
+        "sources": sources,
+        "elapsed_ms": round((perf_counter() - start) * 1000, 1),
+    }
+
+
+def read_question(request):
+    question = request.get("question", "")
+    if request["kind"] != "search" or not isinstance(question, str) or not 0 < len(question.strip()) <= 5000:
+        raise ValueError("Invalid search request")
+    return question.strip()
 
 
 def dispatch(payload):
     global conversation, context
 
     request = json.loads(payload)
+    if request.get("dataset") == "pilot":
+        return json.dumps(search_pilot(request), ensure_ascii=False)
     if request["kind"] == "ready":
         return json.dumps({"status": "ready", "documents": len(documents)})
 
@@ -120,24 +184,16 @@ def dispatch(payload):
 
     if request["kind"] == "source":
         source = assistant.indexes[role].documents.get(request.get("source"))
-        if source is None:
-            return json.dumps({"status": "unavailable"})
-        return json.dumps({
-            "status": "document",
-            "title": source["title"],
-            "lines": source["lines"],
-        }, ensure_ascii=False)
+        return json.dumps(source_response(source), ensure_ascii=False)
 
-    question = request.get("question", "")
-    if request["kind"] != "search" or not isinstance(question, str) or not 0 < len(question.strip()) <= 5000:
-        raise ValueError("Invalid search request")
+    question = read_question(request)
 
     key = (role, request.get("conversation"))
     if key != conversation:
         conversation, context = key, None
     start = perf_counter()
     answer, context = assistant.answer(
-        role, question.strip(), previous=context, fuzzy=request.get("mode") != "baseline"
+        role, question, previous=context, fuzzy=request.get("mode") != "baseline"
     )
     answer["elapsed_ms"] = round((perf_counter() - start) * 1000, 1)
     return json.dumps(answer, ensure_ascii=False)

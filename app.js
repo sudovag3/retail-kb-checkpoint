@@ -1,6 +1,6 @@
 const get = id => document.getElementById(id);
 const ui = {
-  role: get("role"), examples: get("examples"), question: get("question"),
+  corpus: get("corpus"), role: get("role"), examples: get("examples"), question: get("question"),
   form: get("search-form"), engine: get("engine-status"), answer: get("answer"),
   search: get("search-screen"), source: get("source-screen"), error: get("error-screen"),
   sourceTitle: get("source-title"), sourceContext: get("source-context"), sourceBody: get("source-body"),
@@ -38,6 +38,14 @@ const scenarios = {
     ["Чек-лист инвентаризации на РЦ", "Где найти чек-лист подготовки к инвентаризации на РЦ?"],
   ],
 };
+const pilotScenarios = [
+  ["Недостача при приёмке", receiving],
+  ["Полная инвентаризация", "Полная инвентаризация товаров"],
+  ["Маркировка и этикетки", "Проверка маркировки при приёмке"],
+  ["Возврат товара", "Оформление возврата товара"],
+  ["Списание", "Списание товаров"],
+];
+const ruNumber = new Intl.NumberFormat("ru-RU");
 let worker, nextId = 0, action = 0, conversation = 0, lastQuestion = "", retryAction;
 const pending = new Map();
 
@@ -126,10 +134,11 @@ function demoQuestion(label, question, isError = false) {
 }
 
 function setExamples() {
-  const count = scenarios[ui.role.value].length + 1;
+  const items = ui.corpus.value === "pilot" ? pilotScenarios : scenarios[ui.role.value];
+  const count = items.length + 1;
   get("example-count").textContent = String(count);
   ui.examples.replaceChildren(
-    ...scenarios[ui.role.value].map(([label, question]) => demoQuestion(label, question)),
+    ...items.map(([label, question]) => demoQuestion(label, question)),
     demoQuestion("Запрос без ответа", noMatch, true),
   );
 }
@@ -166,6 +175,7 @@ function renderResults(question, result) {
       list.append(entry);
     }
     body.append(list);
+    if (Number.isFinite(result.elapsed_ms)) body.append(node("p", "Поиск · " + ruNumber.format(result.elapsed_ms) + " мс", "search-timing"));
   }
   ui.answer.replaceChildren(node("p", question, "query"), container);
 }
@@ -180,15 +190,16 @@ async function find(question, autoOpenSource = false) {
   screen("search", false);
   busy(true);
   const inputs = {
-    kind: "search", question, role: ui.role.value, conversation,
+    kind: "search", question, role: ui.role.value, dataset: ui.corpus.value, conversation,
     mode: ui.form.ownerDocument.querySelector('input[name="mode"]:checked').value,
   };
   try {
     const result = await request(inputs);
     if (ticket !== action) return;
-    ui.engine.textContent = "Поиск по учебным документам готов";
+    if (inputs.dataset === "demo") ui.engine.textContent = "Поиск по учебным документам готов";
     if (result.status === "no_answer") {
-      showError("Ответ не найден", "В документах этой роли нет подходящей инструкции. Уточните, о какой операции или месте идёт речь, либо попробуйте другой запрос.");
+      const basis = inputs.dataset === "pilot" ? "В тестовой выборке" : "В документах этой роли";
+      showError("Ответ не найден", basis + " не нашлось подходящей инструкции. Уточните операцию или попробуйте другой запрос.");
       return;
     }
     renderResults(question, result);
@@ -204,7 +215,7 @@ async function find(question, autoOpenSource = false) {
 async function openSource(source) {
   const ticket = action;
   try {
-    const result = await request({ kind: "source", role: ui.role.value, source: source.id });
+    const result = await request({ kind: "source", role: ui.role.value, dataset: ui.corpus.value, source: source.id });
     if (ticket !== action) return;
     if (result.status !== "document") {
       showError("Инструкция недоступна", "Откройте результаты и выберите другой документ.");
@@ -232,7 +243,7 @@ ui.form.addEventListener("submit", event => {
   event.preventDefault();
   find(ui.question.value);
 });
-ui.role.addEventListener("change", () => {
+function resetSearch() {
   action++;
   conversation++;
   lastQuestion = "";
@@ -241,7 +252,8 @@ ui.role.addEventListener("change", () => {
   setExamples();
   busy(false);
   screen("search", false);
-});
+}
+ui.role.addEventListener("change", resetSearch);
 ui.back.addEventListener("click", () => screen("search"));
 ui.edit.addEventListener("click", () => {
   screen("search", false);
@@ -249,14 +261,40 @@ ui.edit.addEventListener("click", () => {
   ui.question.select();
 });
 ui.retry.addEventListener("click", () => retryAction?.());
-setExamples();
-request({ kind: "ready" }).then(() => {
-  ui.engine.textContent = "Поиск по учебным документам готов";
-}).catch(() => {
-  ui.engine.textContent = "Нажмите «Найти в инструкциях», чтобы повторить загрузку";
-});
+function prepareSelectedCorpus() {
+  const dataset = ui.corpus.value;
+  const pilot = dataset === "pilot";
+  ui.role.disabled = pilot;
+  get("role-help").textContent = pilot
+    ? "В нагрузочном режиме поиск идёт по всей открытой выборке."
+    : "От роли зависит, какие учебные документы появятся в выдаче.";
+  get("archive-link").hidden = !pilot;
+  ui.engine.textContent = pilot ? "Загружаем 622 документа и строим индекс…" : "Готовим поиск по учебным документам…";
+  request({ kind: "ready", dataset }).then(result => {
+    if (ui.corpus.value !== dataset) return;
+    ui.engine.textContent = pilot
+      ? `${ruNumber.format(result.documents)} документа · ${ruNumber.format(result.fragments)} фрагментов · индекс ${ruNumber.format(result.index_ms)} мс`
+      : "Поиск по учебным документам готов";
+    if (pilot) {
+      ui.engine.dataset.indexMs = result.index_ms;
+      ui.engine.dataset.archiveMs = result.archive_ms;
+      ui.engine.dataset.fragments = result.fragments;
+    }
+  }).catch(() => {
+    if (ui.corpus.value === dataset) ui.engine.textContent = "Нажмите «Найти в инструкциях», чтобы повторить загрузку";
+  });
+}
 
-const preset = new URL(location.href).searchParams.get("demo");
+ui.corpus.addEventListener("change", () => {
+  resetSearch();
+  prepareSelectedCorpus();
+});
+const params = new URL(location.href).searchParams;
+if (params.get("dataset") === "pilot") ui.corpus.value = "pilot";
+setExamples();
+prepareSelectedCorpus();
+
+const preset = params.get("demo");
 if (preset === "source") find(receiving, true);
 else if (preset === "result") find(receiving);
 else if (preset === "error") find(noMatch);

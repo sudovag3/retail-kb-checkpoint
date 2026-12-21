@@ -6,9 +6,9 @@
   <meta name="description" content="Интерактивное учебное демо поиска по инструкциям магазина.">
   <title>База знаний магазина</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=2">
+  <link rel="stylesheet" href="./styles.css?v=3">
   <script defer src="./assets/markdown-it.min.js"></script>
-  <script type="module" src="./app.js?v=2"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
@@ -19,6 +19,13 @@
   </header>
   <main class="frame workspace">
     <aside class="sidebar" aria-label="Настройки и примеры">
+      <label for="corpus">База документов</label>
+      <div class="select-wrap corpus-wrap">
+        <select id="corpus">
+          <option value="demo">Демо · 9 документов</option>
+          <option value="pilot">Нагрузочный тест · 622 документа</option>
+        </select>
+      </div>
       <label for="role">Роль для показа</label>
       <div class="select-wrap">
         <select id="role">
@@ -27,12 +34,13 @@
           <option value="manager">Руководитель</option>
         </select>
       </div>
-      <p class="sidebar-note">От роли зависит, какие учебные документы появятся в выдаче.</p>
+      <p class="sidebar-note" id="role-help">От роли зависит, какие учебные документы появятся в выдаче.</p>
       <fieldset class="mode">
         <legend>Режим поиска</legend>
         <label><input name="mode" type="radio" value="trigrams" checked> С учётом опечаток</label>
         <label><input name="mode" type="radio" value="baseline"> Точное совпадение слов</label>
       </fieldset>
+      <a id="archive-link" class="archive-link" href="./data/pilot-622.zip" download hidden>Скачать выборку ZIP</a>
       <div class="examples">
         <h2>Запросы для показа <span class="example-count" id="example-count"></span></h2>
         <div id="examples"></div>
@@ -72,6 +80,6 @@
       </section>
     </div>
   </main>
-  <footer class="site-footer frame">В публичном демо 9 учебных документов. Выберите роль, чтобы увидеть её примеры.</footer>
+  <footer class="site-footer frame">Роли действуют в демо на 9 документах. Нагрузочная выборка открыта целиком.</footer>
 </body>
 </html>

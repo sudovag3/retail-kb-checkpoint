@@ -28,6 +28,7 @@ button, select, textarea { font: inherit; color: inherit; }
 .sidebar { border-right: 1px solid var(--border); padding-right: 1.4rem; }
 .sidebar label, form label, legend { font-weight: 660; }
 .select-wrap { position: relative; margin-top: .5rem; }
+.corpus-wrap { margin-bottom: 1.1rem; }
 .select-wrap::after { content: ""; position: absolute; right: .9rem; top: 45%; width: .45rem; height: .45rem; border-right: 2px solid var(--green); border-bottom: 2px solid var(--green); transform: rotate(45deg); pointer-events: none; }
 select { appearance: none; width: 100%; min-height: 44px; padding: .55rem 2rem .55rem .7rem; border: 1px solid #a4baac; border-radius: .4rem; background: var(--surface); }
 .sidebar-note, .small { color: var(--subtle); font-size: .87rem; }
@@ -36,6 +37,8 @@ select { appearance: none; width: 100%; min-height: 44px; padding: .55rem 2rem .
 .mode legend { margin-bottom: .25rem; }
 .mode label { display: flex; min-height: 33px; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 500; cursor: pointer; }
 input[type=radio] { accent-color: var(--green); margin: 0; }
+.archive-link { display: inline-block; color: var(--green); margin: 0 0 1rem; font-size: .875rem; }
+.search-timing { margin: 1rem 0 0; color: var(--subtle); font-size: .85rem; }
 .examples h2 { font-size: .97rem; margin: 0 0 .6rem; }
 .example-count { font-weight: 550; color: var(--subtle); margin-inline-start: .35rem; }
 #examples { display: grid; gap: .55rem; }
