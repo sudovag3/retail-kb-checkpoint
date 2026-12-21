@@ -17,9 +17,26 @@ const inventory = "Как провести полную инвентаризац
 const noMatch = "Как оформить командировку на Марс?";
 const finance = "Что входит в отчёт о полугодовой доходности?";
 const scenarios = {
-  employee: [["Недостача при приёмке", receiving], ["Инвентаризация без уточнения", inventory]],
-  public: [["Шаблон жалобы", "Что указать в шаблоне жалобы?"], ["Отчёт для руководителя", finance]],
-  manager: [["Отчёт о доходности", finance], ["Недостача при приёмке", receiving]],
+  employee: [
+    ["Недостача при приёмке", receiving],
+    ["Инвентаризация без уточнения", inventory],
+    ["Подготовка магазина к инвентаризации", "Как подготовить магазин к полной инвентаризации?"],
+    ["Карточка выдачи СИЗ", "Как заполнить карточку выдачи СИЗ?"],
+    ["Проверка упаковки ФРОВ", "Что проверить на упаковке при приёмке ФРОВ?"],
+    ["Чек-лист инвентаризации на РЦ", "Где найти чек-лист подготовки к инвентаризации на РЦ?"],
+  ],
+  public: [
+    ["Шаблон жалобы", "Что указать в шаблоне жалобы?"],
+    ["Какие данные нужны для жалобы", "Что указать в жалобе на обслуживание?"],
+    ["Отчёт для руководителя · проверка доступа", finance],
+  ],
+  manager: [
+    ["Отчёт о доходности", finance],
+    ["Заявка на ремонт стеллажа", "Как оформить заявку на ремонт стеллажа в Перми?"],
+    ["Регистрация инцидента на РЦ", "Кто регистрирует инцидент и создаёт заявку на РЦ?"],
+    ["Недостача при приёмке", receiving],
+    ["Чек-лист инвентаризации на РЦ", "Где найти чек-лист подготовки к инвентаризации на РЦ?"],
+  ],
 };
 let worker, nextId = 0, action = 0, conversation = 0, lastQuestion = "", retryAction;
 const pending = new Map();
@@ -59,7 +76,9 @@ function failWorker(instance) {
 
 function request(input) {
   if (!worker) {
-    const instance = new Worker(new URL("./search-worker.js", import.meta.url), { type: "module" });
+    const workerURL = new URL("./search-worker.js", import.meta.url);
+    workerURL.search = new URL(import.meta.url).search;
+    const instance = new Worker(workerURL, { type: "module" });
     worker = instance;
     instance.addEventListener("error", () => failWorker(instance));
     instance.addEventListener("message", ({ data }) => {
@@ -107,6 +126,8 @@ function demoQuestion(label, question, isError = false) {
 }
 
 function setExamples() {
+  const count = scenarios[ui.role.value].length + 1;
+  get("example-count").textContent = String(count);
   ui.examples.replaceChildren(
     ...scenarios[ui.role.value].map(([label, question]) => demoQuestion(label, question)),
     demoQuestion("Запрос без ответа", noMatch, true),

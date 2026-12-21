@@ -4,7 +4,9 @@ const moduleNames = ["index.py", "assistant.py", "generation.py", "browser_bridg
 
 const engine = (async () => {
   const scripts = Promise.all(moduleNames.map(async name => {
-    const response = await fetch(new URL("python/" + name, import.meta.url));
+    const sourceURL = new URL("python/" + name, import.meta.url);
+    sourceURL.search = new URL(import.meta.url).search;
+    const response = await fetch(sourceURL);
     if (!response.ok) throw new Error("Не удалось загрузить поиск");
     return [name, await response.text()];
   }));
