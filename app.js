@@ -5,6 +5,7 @@ const ui = {
   search: get("search-screen"), source: get("source-screen"), error: get("error-screen"),
   sourceTitle: get("source-title"), sourceContext: get("source-context"), sourceBody: get("source-body"),
   errorTitle: get("error-title"), errorQuery: get("error-query"), errorMessage: get("error-message"),
+  haiku: get("haiku-mode"), haikuStatus: get("haiku-status"), haikuSwitch: get("haiku-switch"),
   back: get("back-to-results"), edit: get("edit-query"), retry: get("retry"),
 };
 const submit = ui.form.querySelector("[type=submit]");
@@ -14,6 +15,7 @@ if (markdown) {
 }
 const receiving = "Что делать при недостче на приёмке?";
 const inventory = "Как провести полную инвентаризацию?";
+const complaint = "Что указать в шаблоне жалобы?";
 const noMatch = "Как оформить командировку на Марс?";
 const finance = "Что входит в отчёт о полугодовой доходности?";
 const scenarios = {
@@ -26,7 +28,7 @@ const scenarios = {
     ["Чек-лист инвентаризации на РЦ", "Где найти чек-лист подготовки к инвентаризации на РЦ?"],
   ],
   public: [
-    ["Шаблон жалобы", "Что указать в шаблоне жалобы?"],
+    ["Шаблон жалобы", complaint],
     ["Какие данные нужны для жалобы", "Что указать в жалобе на обслуживание?"],
     ["Отчёт для руководителя · проверка доступа", finance],
   ],
@@ -46,7 +48,17 @@ const pilotScenarios = [
   ["Списание", "Списание товаров"],
 ];
 const ruNumber = new Intl.NumberFormat("ru-RU");
-let worker, nextId = 0, action = 0, conversation = 0, lastQuestion = "", retryAction;
+let worker, nextId = 0, action = 0, conversation = 0, lastQuestion = "", retryAction, haikuEndpoint;
+const configurationURL = new URL("./haiku-config.json", import.meta.url);
+configurationURL.search = new URL(import.meta.url).search;
+const haikuConfig = fetch(configurationURL, {cache: "no-store"})
+  .then(async response => {
+    if (!response.ok) return;
+    const config = await response.json();
+    const url = new URL(config.endpoint);
+    if (url.protocol !== "https:" && url.hostname !== "127.0.0.1") return;
+    haikuEndpoint = url;
+  }).catch(() => {}).finally(updateHaikuControl);
 const pending = new Map();
 
 function node(tag, text, css = "") {
@@ -113,7 +125,7 @@ function request(input) {
 
 function busy(value) {
   submit.disabled = value;
-  submit.textContent = value ? "Ищем…" : "Найти в инструкциях";
+  submit.textContent = value ? "Обрабатываем…" : "Отправить";
   ui.form.setAttribute("aria-busy", String(value));
 }
 
@@ -148,22 +160,77 @@ function setMarkdown(element, value) {
   else element.textContent = value;
 }
 
-function renderResults(question, result) {
+function updateHaikuControl() {
+  const demo = ui.corpus.value === "demo";
+  ui.haikuSwitch.hidden = !demo;
+  ui.haikuStatus.hidden = !demo;
+  ui.haikuStatus.textContent = haikuEndpoint
+    ? "Haiku получает вопрос и найденные учебные выдержки."
+    : "Haiku подключается к серверу. Поиск по учебным документам доступен.";
+}
+
+async function generate(question, hits, role) {
+  await haikuConfig;
+  if (!haikuEndpoint) {
+    return { ...hits, generation_notice: "Сервер Haiku пока не подключён. Ниже — найденные выдержки." };
+  }
+  try {
+    const response = await fetch(haikuEndpoint, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({
+        role, question,
+        sources: hits.sources.map(({id,start,end}) => ({id,start,end})),
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const result = await response.json();
+    if (result.status === "generated") return { ...hits, ...result };
+    return { ...hits, generation_notice: result.message || "Haiku не вернул ответ. Ниже — найденные выдержки." };
+  } catch {
+    return { ...hits, generation_notice: "Не удалось получить ответ Haiku. Ниже — найденные выдержки." };
+  }
+}
+
+function appendTurn(question) {
+  const turn = node("div", "", "chat-turn");
+  turn.append(node("p", question, "chat-question"));
+  turn.setAttribute("aria-busy", "true");
+  ui.answer.append(turn);
+  return turn;
+}
+
+function renderResults(turn, result) {
   const container = node("article", "", "result");
-  const heading = result.status === "clarify" ? "Нужно уточнение" : "Найденные разделы";
+  const heading = {clarify: "Нужно уточнение", generated: "Ответ Claude Haiku", no_answer: "Ответ не найден"}[result.status] || "Найденные разделы";
   container.append(node("h2", heading, "result-heading"));
   const body = node("div", "", "result-body");
   container.append(body);
 
-  if (result.status === "clarify") {
+  if (result.generation_notice) body.append(node("p", result.generation_notice, "generation-notice"));
+  if (result.status === "clarify" || result.status === "no_answer") {
     body.append(node("p", result.message));
-    for (const choice of result.choices) {
+    for (const choice of result.choices || []) {
       const item = button(choice, "secondary", () => find(choice));
       item.style.marginInlineEnd = ".6rem";
       body.append(item);
     }
   } else {
     if (result.scope) body.append(node("p", "Контекст · " + result.scope, "source-meta"));
+    if (result.answer_items?.length) {
+      const points = node("ul", "", "haiku-points");
+      for (const point of result.answer_items) {
+        const item = node("li", point.text + " ");
+        const source = result.sources[point.source_index];
+        if (source) {
+          const citation = button("[" + (point.source_index + 1) + "]", "citation", () => openSource(source));
+          citation.title = point.quote;
+          item.append(citation);
+        }
+        points.append(item);
+      }
+      body.append(points);
+    }
     const list = node("div", "", "source-list");
     for (const source of result.sources || []) {
       const entry = node("section", "", "source-result");
@@ -175,38 +242,57 @@ function renderResults(question, result) {
       list.append(entry);
     }
     body.append(list);
+    if (result.followups?.length) {
+      const followups = node("div", "", "followups");
+      followups.append(node("h3", "Продолжить диалог"));
+      const row = node("div", "", "followup-row");
+      const retained = {conversation, role: ui.role.value, sources: result.sources};
+      for (const question of result.followups) row.append(button(question, "secondary", () => find(question, false, retained)));
+      followups.append(row);
+      body.append(followups);
+    }
     if (Number.isFinite(result.elapsed_ms)) body.append(node("p", "Поиск · " + ruNumber.format(result.elapsed_ms) + " мс", "search-timing"));
   }
-  ui.answer.replaceChildren(node("p", question, "query"), container);
+  turn.append(container);
+  turn.setAttribute("aria-busy", "false");
 }
 
-async function find(question, autoOpenSource = false) {
-  if (typeof question !== "string" || !question.trim()) return;
+async function find(question, autoOpenSource = false, retained = null) {
+  if (typeof question !== "string" || !question.trim() || submit.disabled) return;
   question = question.trim();
   const ticket = ++action;
   lastQuestion = question;
-  ui.question.value = question;
-  ui.answer.replaceChildren();
+  ui.question.value = "";
   screen("search", false);
   busy(true);
+  const turn = appendTurn(question);
   const inputs = {
     kind: "search", question, role: ui.role.value, dataset: ui.corpus.value, conversation,
     mode: ui.form.ownerDocument.querySelector('input[name="mode"]:checked').value,
   };
+  const wantsHaiku = inputs.dataset === "demo" && ui.haiku.checked && !autoOpenSource;
   try {
-    const result = await request(inputs);
+    const followup = wantsHaiku && retained?.conversation === conversation && retained.role === ui.role.value;
+    const hits = followup ? {status:"evidence",sources:retained.sources} : await request(inputs);
     if (ticket !== action) return;
     if (inputs.dataset === "demo") ui.engine.textContent = "Поиск по учебным документам готов";
-    if (result.status === "no_answer") {
+    if (hits.status === "no_answer") {
       const basis = inputs.dataset === "pilot" ? "В тестовой выборке" : "В документах этой роли";
-      showError("Ответ не найден", basis + " не нашлось подходящей инструкции. Уточните операцию или попробуйте другой запрос.");
+      const message = basis + " не нашлось подходящей инструкции. Уточните операцию или попробуйте другой запрос.";
+      renderResults(turn, {status:"no_answer", message});
+      showError("Ответ не найден", message);
       return;
     }
-    renderResults(question, result);
+    const result = wantsHaiku && hits.status === "evidence" ? await generate(question, hits, inputs.role) : hits;
+    if (ticket !== action) return;
+    renderResults(turn, result);
     if (autoOpenSource && result.sources?.length) await openSource(result.sources[0]);
-    else ui.answer.scrollIntoView({ block: "nearest" });
+    else turn.scrollIntoView({ block: "nearest" });
   } catch {
-    if (ticket === action) showError("Поиск недоступен", "Поиск не успел загрузиться. Можно повторить запрос или вернуться к списку примеров.", () => find(question, autoOpenSource));
+    if (ticket === action) {
+      renderResults(turn, {status:"no_answer", message:"Поиск не успел загрузиться."});
+      showError("Поиск недоступен", "Поиск не успел загрузиться. Можно повторить запрос или вернуться к списку примеров.", () => find(question, autoOpenSource, retained));
+    }
   } finally {
     if (ticket === action) busy(false);
   }
@@ -257,6 +343,7 @@ ui.role.addEventListener("change", resetSearch);
 ui.back.addEventListener("click", () => screen("search"));
 ui.edit.addEventListener("click", () => {
   screen("search", false);
+  ui.question.value = lastQuestion;
   ui.question.focus();
   ui.question.select();
 });
@@ -264,6 +351,9 @@ ui.retry.addEventListener("click", () => retryAction?.());
 function prepareSelectedCorpus() {
   const dataset = ui.corpus.value;
   const pilot = dataset === "pilot";
+  updateHaikuControl();
+  get("search-title").textContent = pilot ? "Нагрузочный поиск" : "Чат по инструкциям";
+  get("chat-intro").textContent = pilot ? "Проверьте поиск на открытой выборке из 622 документов." : "Задайте вопрос или продолжите диалог о найденной инструкции.";
   ui.role.disabled = pilot;
   get("role-help").textContent = pilot
     ? "В нагрузочном режиме поиск идёт по всей открытой выборке."
@@ -298,3 +388,4 @@ const preset = params.get("demo");
 if (preset === "source") find(receiving, true);
 else if (preset === "result") find(receiving);
 else if (preset === "error") find(noMatch);
+else if (preset === "haiku") { ui.role.value = "public"; setExamples(); find(complaint); }

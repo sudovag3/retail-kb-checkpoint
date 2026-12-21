@@ -3,6 +3,7 @@
 from http.client import HTTPException
 import json
 import re
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from index import DEMO_SOURCE_IDS, normalized
@@ -70,12 +71,14 @@ def related_questions(candidates, original):
 
 
 class ClaudeClient:
-    def __init__(self, key):
+    def __init__(self, key, *, allowed_sources=DEMO_SOURCE_IDS, model=MODEL):
         self._key = key
+        self.allowed_sources = frozenset(allowed_sources)
+        self.model = model
         self._opener = build_opener(ProxyHandler({}), NoRedirect())
 
     def answer(self, question, sources):
-        if not sources or any(source["id"] not in DEMO_SOURCE_IDS for source in sources):
+        if not sources or any(source["id"] not in self.allowed_sources for source in sources):
             raise GenerationError("Учебные источники для генерации не найдены.")
         excerpts = {
             f"S{position}": f'{source["section"]}\n{source["excerpt"]}'
@@ -84,7 +87,7 @@ class ClaudeClient:
         request = Request(
             ENDPOINT,
             data=json.dumps({
-                "model": MODEL,
+                "model": self.model,
                 "max_tokens": 950,
                 "thinking": {"type": "disabled"},
                 "system": INSTRUCTIONS,
@@ -123,8 +126,10 @@ class ClaudeClient:
                     "quote": quote,
                     "verbatim": verbatim,
                 })
+        except HTTPError as error:
+            raise GenerationError(f"ProxyAPI вернул ошибку HTTP {error.code}.") from None
         except (OSError, HTTPException):
-            raise GenerationError("ProxyAPI не вернул ответ.") from None
+            raise GenerationError("Не удалось подключиться к ProxyAPI.") from None
         except (ValueError, KeyError, TypeError, AttributeError):
             raise GenerationError("Ответ не прошёл проверку цитат.") from None
         suggestions = related_questions(parsed.get("followups"), question) if answer else []

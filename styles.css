@@ -96,3 +96,26 @@ textarea { display: block; margin-top: .55rem; padding: .75rem; min-height: 106p
   .example { flex: 1 1 13rem; }
   .form-actions { flex-wrap: wrap; }
 }
+
+.answer:not(:empty) { margin: 0 0 1rem; }
+.chat-turn + .chat-turn { margin-top: 1.15rem; }
+.chat-turn > .chat-question {
+  margin: 0 0 .55rem auto;
+  width: fit-content;
+  max-width: min(90%, 64ch);
+  border-radius: .65rem .65rem .2rem .65rem;
+  background: var(--wash);
+  padding: .6rem .9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-turn[aria-busy=true] { opacity: .8; }
+.haiku-switch { display: inline-flex; gap: .55rem; align-items: center; margin-top: .7rem; cursor: pointer; }
+.haiku-switch input { accent-color: var(--green); }
+.haiku-points { margin-top: 0; padding-left: 1.3rem; }
+.haiku-points li + li { margin-top: .4rem; }
+button.citation { min-height: 28px; padding: 0 .2rem; color: var(--green); background: var(--wash); vertical-align: baseline; }
+.followup-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .55rem; }
+.followups { margin: .95rem 0 0; border-top: 1px solid var(--border); padding-top: .8rem; }
+.followups h3 { margin: 0; font-size: .95rem; }
+.generation-notice { color: var(--error-ink); }

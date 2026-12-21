@@ -6,9 +6,9 @@
   <meta name="description" content="Интерактивное учебное демо поиска по инструкциям магазина.">
   <title>База знаний магазина</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=3">
+  <link rel="stylesheet" href="./styles.css?v=4">
   <script defer src="./assets/markdown-it.min.js"></script>
-  <script type="module" src="./app.js?v=3"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -48,17 +48,19 @@
     </aside>
     <div class="content">
       <section id="search-screen" aria-labelledby="search-title">
-        <h1 id="search-title" tabindex="-1">Поиск по инструкциям</h1>
-        <p class="intro">Задайте рабочий вопрос, чтобы найти нужный раздел и открыть документ.</p>
+        <h1 id="search-title" tabindex="-1">Чат по инструкциям</h1>
+        <p class="intro" id="chat-intro">Задайте вопрос или продолжите диалог о найденной инструкции.</p>
+        <div id="answer" class="answer" role="log" aria-label="Переписка" aria-live="polite"></div>
         <form id="search-form">
           <label for="question">Ваш вопрос</label>
           <textarea id="question" name="question" rows="3" maxlength="5000" required placeholder="Что делать при недостаче на приёмке?"></textarea>
+          <label class="haiku-switch" id="haiku-switch"><input id="haiku-mode" type="checkbox" checked> Сформулировать через Claude Haiku</label>
+          <p id="haiku-status" class="small" role="status">Haiku работает с учебными материалами.</p>
           <div class="form-actions">
             <p id="engine-status" class="small" role="status">Готовим поиск по учебным документам…</p>
-            <button type="submit" class="primary">Найти в инструкциях</button>
+            <button type="submit" class="primary">Отправить</button>
           </div>
         </form>
-        <div id="answer" class="answer" aria-live="polite"></div>
       </section>
       <section id="source-screen" aria-labelledby="source-title" hidden>
         <button id="back-to-results" type="button" class="text-button">К результатам поиска</button>
